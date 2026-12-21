@@ -1,0 +1,158 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Змейка</title>
+<style>
+  :root { color-scheme: dark; }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    background: #0f172a;
+    color: #e2e8f0;
+    min-height: 100vh;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 24px;
+    padding: 16px;
+  }
+  .panel { width: 260px; display: flex; flex-direction: column; gap: 14px; }
+  h1 { font-size: 22px; letter-spacing: .5px; }
+  .score { font-size: 15px; }
+  .score span { font-weight: 600; color: #4ade80; }
+  .controls { font-size: 13px; line-height: 1.7; color: #94a3b8; }
+  button {
+    font-size: 15px; padding: 10px 14px; border: none; border-radius: 8px;
+    background: #22d3ee; color: #0f172a; font-weight: 600; cursor: pointer;
+  }
+  button:hover { background: #06b6d4; }
+  canvas {
+    background: #1e293b;
+    border: 2px solid #334155;
+    border-radius: 10px;
+    max-width: 100%;
+    height: auto;
+  }
+</style>
+</head>
+<body>
+  <canvas id="game" width="400" height="400"></canvas>
+  <div class="panel">
+    <h1>Змейка</h1>
+    <div class="score">Счёт: <span id="score">0</span></div>
+    <div class="controls">Управление: стрелки или WASD.<br>Пробел — пауза.</div>
+    <button id="restart">Заново</button>
+  </div>
+<script>
+(function () {
+  const canvas = document.getElementById('game');
+  const ctx = canvas.getContext('2d');
+  const scoreEl = document.getElementById('score');
+  const restartBtn = document.getElementById('restart');
+
+  const GRID = 20;          // клеток по стороне
+  const CELL = canvas.width / GRID;
+  const TICK_MS = 110;      // скорость игры
+
+  let snake, dir, nextDir, food, score, running, paused, timer;
+
+  function reset() {
+    snake = [{x: 10, y: 10}];
+    dir = {x: 1, y: 0};
+    nextDir = dir;
+    score = 0;
+    paused = false;
+    running = true;
+    scoreEl.textContent = score;
+    placeFood();
+    draw();
+  }
+
+  function placeFood() {
+    do {
+      food = {x: Math.floor(Math.random() * GRID),
+              y: Math.floor(Math.random() * GRID)};
+    } while (snake.some(s => s.x === food.x && s.y === food.y));
+  }
+
+  function step() {
+    if (!running || paused) return;
+    dir = nextDir;                      // применяем поворот, заданный заранее
+    const head = {x: snake[0].x + dir.x, y: snake[0].y + dir.y};
+
+    // стены
+    if (head.x < 0 || head.y < 0 || head.x >= GRID || head.y >= GRID) return gameOver();
+    // самопересечение
+    if (snake.some(s => s.x === head.x && s.y === head.y)) return gameOver();
+
+    snake.unshift(head);
+
+    if (head.x === food.x && head.y === food.y) {
+      score += 1;
+      scoreEl.textContent = score;
+      placeFood();
+    } else {
+      snake.pop();
+    }
+    draw();
+  }
+
+  function gameOver() {
+    running = false;
+    clearInterval(timer);
+    ctx.fillStyle = 'rgba(15, 23, 42, 0.75)';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.fillStyle = '#f87171';
+    ctx.font = 'bold 34px system-ui, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText('Игра окончена', canvas.width / 2, canvas.height / 2 - 10);
+    ctx.font = '16px system-ui, sans-serif';
+    ctx.fillStyle = '#cbd5e1';
+    ctx.fillText('Счёт: ' + score + ' · Пробел или клик — заново', canvas.width / 2, canvas.height / 2 + 22);
+  }
+
+  function draw() {
+    ctx.fillStyle = '#1e293b';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+    // еда
+    ctx.fillStyle = '#f87171';
+    ctx.beginPath();
+    ctx.arc(food.x * CELL + CELL / 2, food.y * CELL + CELL / 2, CELL / 2 - 2, 0, Math.PI * 2);
+    ctx.fill();
+
+    // змейка
+    snake.forEach((seg, i) => {
+      ctx.fillStyle = i === 0 ? '#22d3ee' : '#38bdf8';
+      const pad = i === 0 ? 1 : 3;
+      ctx.fillRect(seg.x * CELL + pad, seg.y * CELL + pad, CELL - pad * 2, CELL - pad * 2);
+    });
+  }
+
+  function togglePause() {
+    if (!running) { reset(); return; }
+    paused = !paused;
+    if (!paused) draw();
+  }
+
+  document.addEventListener('keydown', (e) => {
+    const k = e.key.toLowerCase();
+    if (k === ' ' || k === 'p') { e.preventDefault(); togglePause(); return; }
+    // запрет обратного движения (нельзя сразу в себя)
+    if (k === 'arrowup' || k === 'w') { if (dir.y !== 1) nextDir = {x: 0, y: -1}; }
+    else if (k === 'arrowdown' || k === 's') { if (dir.y !== -1) nextDir = {x: 0, y: 1}; }
+    else if (k === 'arrowleft' || k === 'a') { if (dir.x !== 1) nextDir = {x: -1, y: 0}; }
+    else if (k === 'arrowright' || k === 'd') { if (dir.x !== -1) nextDir = {x: 1, y: 0}; }
+  });
+
+  canvas.addEventListener('click', togglePause);
+  restartBtn.addEventListener('click', reset);
+
+  reset();
+  timer = setInterval(step, TICK_MS);
+})();
+</script>
+</body>
+</html>
